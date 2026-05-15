@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Trading P&L Dashboard — XAUUSD.m</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Segoe UI', -apple-system, sans-serif;
+    background: #0a0e1a;
+    color: #e2e8f0;
+    min-height: 100vh;
+  }
+
+  header {
+    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+    border-bottom: 1px solid #1e40af44;
+    padding: 18px 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand-icon {
+    width: 40px; height: 40px;
+    background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px;
+  }
+  .brand-title { font-size: 18px; font-weight: 700; color: #f1f5f9; }
+  .brand-sub { font-size: 12px; color: #64748b; margin-top: 1px; }
+
+  .header-right { display: flex; align-items: center; gap: 12px; }
+  .account-badge {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 6px 14px;
+    font-size: 12px;
+    color: #94a3b8;
+  }
+  .account-badge span { color: #60a5fa; font-weight: 600; }
+
+  #reload-btn {
+    background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+    border: none;
+    border-radius: 8px;
+    color: white;
+    padding: 8px 18px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    transition: all 0.2s;
+  }
+  #reload-btn:hover { transform: translateY(-1px); box-shadow: 0 4px 15px #3b82f640; }
+  #reload-btn:active { transform: translateY(0); }
+  #reload-btn.loading { opacity: 0.7; cursor: wait; }
+  #reload-btn svg { transition: transform 0.6s; }
+  #reload-btn.loading svg { animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  #status-bar {
+    background: #0f172a;
+    border-bottom: 1px solid #1e293b;
+    padding: 6px 32px;
+    font-size: 11.5px;
+    color: #475569;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  #status-bar .dot { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; }
+  #status-bar .dot.error { background: #ef4444; }
+
+  main { padding: 28px 32px; }
+
+  /* KPI Row */
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 16px;
+    margin-bottom: 28px;
+  }
+
+  .kpi-card {
+    background: linear-gradient(135deg, #0f172a, #1a2035);
+    border: 1px solid #1e293b;
+    border-radius: 14px;
+    padding: 20px 22px;
+    position: relative;
+    overflow: hidden;
+  }
+  .kpi-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+    border-radius: 14px 14px 0 0;
+  }
+  .kpi-card.blue::before { background: linear-gradient(90deg, #3b82f6, #60a5fa); }
+  .kpi-card.green::before { background: linear-gradient(90deg, #22c55e, #4ade80); }
+  .kpi-card.red::before { background: linear-gradient(90deg, #ef4444, #f87171); }
+  .kpi-card.purple::before { background: linear-gradient(90deg, #8b5cf6, #a78bfa); }
+  .kpi-card.amber::before { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+
+  .kpi-label { font-size: 11px; color: #64748b; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 8px; }
+  .kpi-value { font-size: 26px; font-weight: 700; line-height: 1; }
+  .kpi-value.pos { color: #4ade80; }
+  .kpi-value.neg { color: #f87171; }
+  .kpi-value.neutral { color: #f1f5f9; }
+  .kpi-sub { font-size: 11px; color: #475569; margin-top: 6px; }
+  .kpi-icon { position: absolute; right: 18px; top: 18px; font-size: 22px; opacity: 0.15; }
+
+  /* Section title */
+  .section-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #64748b;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .section-title::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: #1e293b;
+  }
+
+  /* Chart grid */
+  .charts-row {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 16px;
+    margin-bottom: 28px;
+  }
+
+  .chart-card {
+    background: #0f172a;
+    border: 1px solid #1e293b;
+    border-radius: 14px;
+    padding: 22px;
+  }
+  .chart-card h3 { font-size: 13px; font-weight: 600; color: #94a3b8; margin-bottom: 16px; }
+  .chart-wrap { position: relative; }
+
+  /* Table */
+  .table-section { margin-bottom: 28px; }
+
+  .table-card {
+    background: #0f172a;
+    border: 1px solid #1e293b;
+    border-radius: 14px;
+    overflow: hidden;
+  }
+
+  .table-header {
+    padding: 16px 22px;
+    border-bottom: 1px solid #1e293b;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .table-header h3 { font-size: 13px; font-weight: 600; color: #94a3b8; }
+
+  .tab-group { display: flex; gap: 4px; }
+  .tab-btn {
+    background: transparent;
+    border: 1px solid #1e293b;
+    border-radius: 6px;
+    color: #64748b;
+    padding: 5px 14px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .tab-btn.active {
+    background: #1e40af;
+    border-color: #3b82f6;
+    color: white;
+  }
+  .tab-btn:hover:not(.active) { border-color: #334155; color: #94a3b8; }
+
+  table { width: 100%; border-collapse: collapse; }
+  thead tr { background: #0a0e1a; }
+  th {
+    padding: 10px 16px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #475569;
+    text-align: left;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    border-bottom: 1px solid #1e293b;
+  }
+  th.right { text-align: right; }
+  td {
+    padding: 11px 16px;
+    font-size: 13px;
+    color: #cbd5e1;
+    border-bottom: 1px solid #0f172a;
+  }
+  td.right { text-align: right; font-variant-numeric: tabular-nums; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: #1e293b22; }
+
+  .profit-pos { color: #4ade80; font-weight: 600; }
+  .profit-neg { color: #f87171; font-weight: 600; }
+
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .badge.win { background: #14532d44; color: #4ade80; }
+  .badge.loss { background: #7f1d1d44; color: #f87171; }
+
+  /* Win rate bar */
+  .winrate-bar {
+    display: flex;
+    height: 5px;
+    border-radius: 3px;
+    overflow: hidden;
+    margin-top: 4px;
+    width: 80px;
+  }
+  .winrate-bar .w { background: #22c55e; }
+  .winrate-bar .l { background: #ef4444; }
+
+  /* Cumulative equity */
+  .equity-chart-wrap { height: 220px; }
+  .bar-chart-wrap { height: 220px; }
+  .donut-wrap { height: 220px; }
+
+  #error-msg {
+    display: none;
+    background: #7f1d1d33;
+    border: 1px solid #ef4444;
+    border-radius: 10px;
+    padding: 14px 20px;
+    color: #fca5a5;
+    font-size: 13px;
+    margin-bottom: 20px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="brand-icon">📊</div>
+    <div>
+      <div class="brand-title">Trading P&L Dashboard</div>
+      <div class="brand-sub">XAUUSD.m · Connext-Real</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="account-badge">Account: <span id="acct-name">—</span></div>
+    <button id="reload-btn" onclick="loadData()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.51"/>
+      </svg>
+      Reload File
+    </button>
+  </div>
+</header>
+
+<div id="status-bar">
+  <div class="dot" id="status-dot"></div>
+  <span id="status-text">Loading data…</span>
+</div>
+
+<main>
+  <div id="error-msg"></div>
+
+  <!-- KPIs -->
+  <div class="kpi-row">
+    <div class="kpi-card green">
+      <div class="kpi-icon">💰</div>
+      <div class="kpi-label">Total Net Profit</div>
+      <div class="kpi-value pos" id="kpi-total">—</div>
+      <div class="kpi-sub" id="kpi-period">—</div>
+    </div>
+    <div class="kpi-card blue">
+      <div class="kpi-icon">📈</div>
+      <div class="kpi-label">Total Trades</div>
+      <div class="kpi-value neutral" id="kpi-trades">—</div>
+      <div class="kpi-sub" id="kpi-symbol">XAUUSD.m</div>
+    </div>
+    <div class="kpi-card purple">
+      <div class="kpi-icon">🎯</div>
+      <div class="kpi-label">Win Rate</div>
+      <div class="kpi-value neutral" id="kpi-winrate">—</div>
+      <div class="kpi-sub" id="kpi-wl">—</div>
+    </div>
+    <div class="kpi-card green">
+      <div class="kpi-icon">⭐</div>
+      <div class="kpi-label">Best Day</div>
+      <div class="kpi-value pos" id="kpi-best-day">—</div>
+      <div class="kpi-sub" id="kpi-best-day-date">—</div>
+    </div>
+    <div class="kpi-card amber">
+      <div class="kpi-icon">📅</div>
+      <div class="kpi-label">Avg Daily P&L</div>
+      <div class="kpi-value neutral" id="kpi-avg-daily">—</div>
+      <div class="kpi-sub">per trading day</div>
+    </div>
+  </div>
+
+  <!-- Charts -->
+  <div class="section-title">📈 Performance Charts</div>
+  <div class="charts-row">
+    <div class="chart-card">
+      <h3>Cumulative P&L Equity Curve</h3>
+      <div class="chart-wrap equity-chart-wrap">
+        <canvas id="equityChart"></canvas>
+      </div>
+    </div>
+    <div class="chart-card">
+      <h3>Win vs Loss Distribution</h3>
+      <div class="chart-wrap donut-wrap">
+        <canvas id="donutChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="charts-row" style="grid-template-columns: 1fr 1fr;">
+    <div class="chart-card">
+      <h3>Daily P&L (USD)</h3>
+      <div class="chart-wrap bar-chart-wrap">
+        <canvas id="dailyBarChart"></canvas>
+      </div>
+    </div>
+    <div class="chart-card">
+      <h3>Trades Per Day</h3>
+      <div class="chart-wrap bar-chart-wrap">
+        <canvas id="tradesBarChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tables -->
+  <div class="section-title">📋 P&L Breakdown Tables</div>
+  <div class="table-section">
+    <div class="table-card">
+      <div class="table-header">
+        <h3 id="table-title">Daily Summary</h3>
+        <div class="tab-group">
+          <button class="tab-btn active" onclick="switchTab('daily', this)">Daily</button>
+          <button class="tab-btn" onclick="switchTab('weekly', this)">Weekly</button>
+          <button class="tab-btn" onclick="switchTab('monthly', this)">Monthly</button>
+        </div>
+      </div>
+      <div id="table-body-wrap">
+        <table>
+          <thead id="table-head"></thead>
+          <tbody id="table-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<script>
+let chartInstances = {};
+let tableData = {};
+let currentTab = 'daily';
+
+async function loadData() {
+  const btn = document.getElementById('reload-btn');
+  btn.classList.add('loading');
+  btn.childNodes[2].textContent = ' Loading…';
+
+  try {
+    const response = await fetch('/data');
+    if (!response.ok) throw new Error(`Server error: ${response.status}`);
+    const data = await response.json();
+    renderDashboard(data);
+    setStatus(true, `Updated: ${new Date().toLocaleTimeString('th-TH')} · ${data.positions_count} positions loaded`);
+    document.getElementById('error-msg').style.display = 'none';
+  } catch (e) {
+    setStatus(false, 'Error loading data');
+    showError('ไม่สามารถโหลดข้อมูลได้: ' + e.message);
+  } finally {
+    btn.classList.remove('loading');
+    btn.childNodes[2].textContent = ' Reload File';
+  }
+}
+
+function setStatus(ok, msg) {
+  document.getElementById('status-dot').className = 'dot' + (ok ? '' : ' error');
+  document.getElementById('status-text').textContent = msg;
+}
+
+function showError(msg) {
+  const el = document.getElementById('error-msg');
+  el.textContent = msg;
+  el.style.display = 'block';
+}
+
+function fmt(n) {
+  return (n >= 0 ? '+' : '') + n.toFixed(2);
+}
+
+function renderDashboard(data) {
+  // Header
+  document.getElementById('acct-name').textContent = data.account_name || '—';
+
+  // KPIs
+  const total = data.total_profit;
+  document.getElementById('kpi-total').textContent = fmt(total);
+  document.getElementById('kpi-total').className = 'kpi-value ' + (total >= 0 ? 'pos' : 'neg');
+  document.getElementById('kpi-period').textContent = data.date_range;
+  document.getElementById('kpi-trades').textContent = data.positions_count;
+  document.getElementById('kpi-winrate').textContent = data.win_rate + '%';
+  document.getElementById('kpi-wl').textContent = `✅ ${data.wins} wins · ❌ ${data.losses} losses`;
+
+  const bestDay = data.daily.reduce((a, b) => b.profit > a.profit ? b : a);
+  document.getElementById('kpi-best-day').textContent = '+' + bestDay.profit.toFixed(2);
+  document.getElementById('kpi-best-day-date').textContent = bestDay.date;
+
+  const avgDaily = total / data.daily.length;
+  document.getElementById('kpi-avg-daily').textContent = fmt(avgDaily);
+  document.getElementById('kpi-avg-daily').className = 'kpi-value ' + (avgDaily >= 0 ? 'pos' : 'neg');
+
+  // Store for tables
+  tableData = { daily: data.daily, weekly: data.weekly, monthly: data.monthly };
+
+  // Charts
+  renderEquityChart(data.daily);
+  renderDonut(data.wins, data.losses);
+  renderDailyBar(data.daily);
+  renderTradesBar(data.daily);
+
+  // Table
+  renderTable(currentTab);
+}
+
+function renderEquityChart(daily) {
+  const ctx = document.getElementById('equityChart').getContext('2d');
+  if (chartInstances.equity) chartInstances.equity.destroy();
+
+  let cumulative = 0;
+  const labels = daily.map(d => d.date);
+  const values = daily.map(d => { cumulative += d.profit; return +cumulative.toFixed(2); });
+  const colors = values.map(v => v >= 0 ? '#4ade80' : '#f87171');
+
+  chartInstances.equity = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Cumulative P&L',
+        data: values,
+        borderColor: '#3b82f6',
+        backgroundColor: ctx => {
+          const g = ctx.chart.ctx.createLinearGradient(0, 0, 0, 220);
+          g.addColorStop(0, '#3b82f630');
+          g.addColorStop(1, '#3b82f600');
+          return g;
+        },
+        fill: true,
+        tension: 0.4,
+        pointBackgroundColor: colors,
+        pointBorderColor: colors,
+        pointRadius: 5,
+        borderWidth: 2,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: {
+        callbacks: { label: ctx => ` $${ctx.raw.toFixed(2)}` }
+      }},
+      scales: {
+        x: { grid: { color: '#1e293b' }, ticks: { color: '#64748b', font: { size: 11 } } },
+        y: { grid: { color: '#1e293b' }, ticks: { color: '#64748b', font: { size: 11 }, callback: v => '$' + v } }
+      }
+    }
+  });
+}
+
+function renderDonut(wins, losses) {
+  const ctx = document.getElementById('donutChart').getContext('2d');
+  if (chartInstances.donut) chartInstances.donut.destroy();
+  chartInstances.donut = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: ['Wins', 'Losses'],
+      datasets: [{ data: [wins, losses], backgroundColor: ['#22c55e', '#ef4444'], borderWidth: 0, hoverOffset: 6 }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { position: 'bottom', labels: { color: '#94a3b8', font: { size: 12 }, padding: 16 } },
+        tooltip: { callbacks: { label: ctx => ` ${ctx.label}: ${ctx.raw} (${(ctx.raw/(wins+losses)*100).toFixed(1)}%)` } }
+      },
+      cutout: '65%'
+    }
+  });
+}
+
+function renderDailyBar(daily) {
+  const ctx = document.getElementById('dailyBarChart').getContext('2d');
+  if (chartInstances.dailyBar) chartInstances.dailyBar.destroy();
+  chartInstances.dailyBar = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: daily.map(d => d.date),
+      datasets: [{
+        label: 'Daily P&L',
+        data: daily.map(d => d.profit),
+        backgroundColor: daily.map(d => d.profit >= 0 ? '#22c55e88' : '#ef444488'),
+        borderColor: daily.map(d => d.profit >= 0 ? '#4ade80' : '#f87171'),
+        borderWidth: 1.5,
+        borderRadius: 5,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => ` $${ctx.raw.toFixed(2)}` } } },
+      scales: {
+        x: { grid: { color: '#1e293b' }, ticks: { color: '#64748b', font: { size: 11 } } },
+        y: { grid: { color: '#1e293b' }, ticks: { color: '#64748b', font: { size: 11 }, callback: v => '$' + v } }
+      }
+    }
+  });
+}
+
+function renderTradesBar(daily) {
+  const ctx = document.getElementById('tradesBarChart').getContext('2d');
+  if (chartInstances.tradesBar) chartInstances.tradesBar.destroy();
+  chartInstances.tradesBar = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: daily.map(d => d.date),
+      datasets: [
+        { label: 'Wins', data: daily.map(d => d.wins), backgroundColor: '#22c55e88', borderColor: '#4ade80', borderWidth: 1.5, borderRadius: 4, stack: 'a' },
+        { label: 'Losses', data: daily.map(d => d.losses), backgroundColor: '#ef444488', borderColor: '#f87171', borderWidth: 1.5, borderRadius: 4, stack: 'a' },
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: 'top', labels: { color: '#94a3b8', font: { size: 11 }, boxWidth: 12 } } },
+      scales: {
+        x: { grid: { color: '#1e293b' }, ticks: { color: '#64748b', font: { size: 11 } }, stacked: true },
+        y: { grid: { color: '#1e293b' }, ticks: { color: '#64748b', font: { size: 11 } }, stacked: true }
+      }
+    }
+  });
+}
+
+function switchTab(tab, el) {
+  currentTab = tab;
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  const titles = { daily: 'Daily Summary', weekly: 'Weekly Summary', monthly: 'Monthly Summary' };
+  document.getElementById('table-title').textContent = titles[tab];
+  renderTable(tab);
+}
+
+function renderTable(tab) {
+  const thead = document.getElementById('table-head');
+  const tbody = document.getElementById('table-body');
+
+  if (tab === 'daily') {
+    thead.innerHTML = `<tr>
+      <th>Date</th>
+      <th class="right">Profit (USD)</th>
+      <th class="right">Trades</th>
+      <th class="right">Wins</th>
+      <th class="right">Losses</th>
+      <th class="right">Win Rate</th>
+      <th class="right">Avg P&L/Trade</th>
+      <th class="right">Volume (lot)</th>
+    </tr>`;
+    tbody.innerHTML = tableData.daily.map(d => {
+      const wr = (d.wins / d.trades * 100).toFixed(1);
+      const cls = d.profit >= 0 ? 'profit-pos' : 'profit-neg';
+      return `<tr>
+        <td>${d.date}</td>
+        <td class="right ${cls}">${fmt(d.profit)}</td>
+        <td class="right">${d.trades}</td>
+        <td class="right"><span class="badge win">✓ ${d.wins}</span></td>
+        <td class="right"><span class="badge loss">✗ ${d.losses}</span></td>
+        <td class="right">
+          ${wr}%
+          <div class="winrate-bar">
+            <div class="w" style="width:${wr}%"></div>
+            <div class="l" style="width:${100-parseFloat(wr)}%"></div>
+          </div>
+        </td>
+        <td class="right ${d.profit/d.trades >= 0 ? 'profit-pos' : 'profit-neg'}">${fmt(d.profit/d.trades)}</td>
+        <td class="right">${d.volume.toFixed(2)}</td>
+      </tr>`;
+    }).join('');
+  } else if (tab === 'weekly') {
+    thead.innerHTML = `<tr>
+      <th>Week</th>
+      <th class="right">Profit (USD)</th>
+      <th class="right">Trades</th>
+      <th class="right">Wins</th>
+      <th class="right">Losses</th>
+      <th class="right">Win Rate</th>
+      <th class="right">Avg P&L/Trade</th>
+    </tr>`;
+    tbody.innerHTML = tableData.weekly.map(w => {
+      const wr = (w.wins / w.trades * 100).toFixed(1);
+      const cls = w.profit >= 0 ? 'profit-pos' : 'profit-neg';
+      return `<tr>
+        <td>${w.week}</td>
+        <td class="right ${cls}">${fmt(w.profit)}</td>
+        <td class="right">${w.trades}</td>
+        <td class="right"><span class="badge win">✓ ${w.wins}</span></td>
+        <td class="right"><span class="badge loss">✗ ${w.losses}</span></td>
+        <td class="right">
+          ${wr}%
+          <div class="winrate-bar">
+            <div class="w" style="width:${wr}%"></div>
+            <div class="l" style="width:${100-parseFloat(wr)}%"></div>
+          </div>
+        </td>
+        <td class="right ${w.profit/w.trades >= 0 ? 'profit-pos' : 'profit-neg'}">${fmt(w.profit/w.trades)}</td>
+      </tr>`;
+    }).join('');
+  } else {
+    thead.innerHTML = `<tr>
+      <th>Month</th>
+      <th class="right">Profit (USD)</th>
+      <th class="right">Trades</th>
+      <th class="right">Wins</th>
+      <th class="right">Losses</th>
+      <th class="right">Win Rate</th>
+      <th class="right">Avg P&L/Trade</th>
+    </tr>`;
+    tbody.innerHTML = tableData.monthly.map(m => {
+      const wr = (m.wins / m.trades * 100).toFixed(1);
+      const cls = m.profit >= 0 ? 'profit-pos' : 'profit-neg';
+      return `<tr>
+        <td>${m.month}</td>
+        <td class="right ${cls}">${fmt(m.profit)}</td>
+        <td class="right">${m.trades}</td>
+        <td class="right"><span class="badge win">✓ ${m.wins}</span></td>
+        <td class="right"><span class="badge loss">✗ ${m.losses}</span></td>
+        <td class="right">
+          ${wr}%
+          <div class="winrate-bar">
+            <div class="w" style="width:${wr}%"></div>
+            <div class="l" style="width:${100-parseFloat(wr)}%"></div>
+          </div>
+        </td>
+        <td class="right ${m.profit/m.trades >= 0 ? 'profit-pos' : 'profit-neg'}">${fmt(m.profit/m.trades)}</td>
+      </tr>`;
+    }).join('');
+  }
+}
+
+loadData();
+</script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+# Excel data files (contains real account data — do not commit)
+*.xlsx
+*.xls
+*.xlsm
+*.csv
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.env
+venv/
+env/
+.venv/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.vscode/
+.idea/
+*.swp
